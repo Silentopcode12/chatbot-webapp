@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from openai import OpenAI
+from openai import OpenAI, OpenAIError
 
 load_dotenv()
 
@@ -79,10 +79,15 @@ def chat(payload: ChatRequest) -> ChatResponse:
     model = os.getenv("OPENAI_MODEL", DEFAULT_MODEL)
     client = OpenAI(api_key=api_key)
 
-    response = client.responses.create(
-        model=model,
-        input=[message.model_dump() for message in payload.messages],
-    )
+    try:
+        response = client.responses.create(
+            model=model,
+            input=[message.model_dump() for message in payload.messages],
+        )
+    except OpenAIError as exc:
+        status_code = getattr(exc, "status_code", 500) or 500
+        detail = getattr(exc, "message", None) or str(exc)
+        raise HTTPException(status_code=status_code, detail=detail) from exc
 
     reply = _extract_output_text(response)
     if not reply:
